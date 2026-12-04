@@ -1,0 +1,1 @@
+.\AnimeOrganizer.ps1 -SourcePath "Y:\_Cart_Newsbin" -DryRun

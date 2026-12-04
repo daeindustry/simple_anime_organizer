@@ -91,6 +91,66 @@ $patterns = @(
         DotSeparated = $false
     },
 
+    # Pattern 12: [Group]Series_-_NN (group glued to series, underscore-dash separator)
+    #   e.g. [Cleo]Monster_-_74_(Dual Audio_10bit_BD1080p_x265).mkv
+    #   Requires a literal '-' adjacent to the episode number, so it never
+    #   matches the spaced ' - NN' of Pattern 2.
+    [PSCustomObject]@{
+        Regex = [regex]::new('^\[([^\]]+)\](.+?[^-_\s])_?-_?(\d{1,3})(?:[_\s(]|$)',
+                    [System.Text.RegularExpressions.RegexOptions]::Compiled)
+        Type         = "Episode"
+        GroupSeries  = 2
+        GroupEpisode = 3
+        DotSeparated = $false
+    },
+
+    # Pattern 13: [Group] Series S01E01 (episode NOT preceded by a dash)
+    #   e.g. [YURI] Rail Wars!  S01E08 [BD 1080p x264 10bit FLAC].mkv
+    [PSCustomObject]@{
+        Regex = [regex]::new('^\[([^\]]+)\]\s+(.+?[^-\s])\s+(S\d{2}E\d{2})(?:v\d+)?(?:\s|\.|$)',
+                    [System.Text.RegularExpressions.RegexOptions]::Compiled)
+        Type         = "Episode"
+        GroupSeries  = 2
+        GroupEpisode = 3
+        DotSeparated = $false
+    },
+
+    # Pattern 14: [Prefix][Group][Res] Series - S01 E01 (season/episode separated by space,
+    #   optional junk prefix before the group tag, e.g. "Oshi no Ko S01_")
+    #   e.g. [RUBaDUB][1080p] Call of the Night - S01 E01 [BD x265 10bit Dual Audio AC3][0D6AF40C].mkv
+    #        Oshi no Ko S01_[RUBaDUB][1080p] Oshi no Ko - S01 E01 [BD ...][373241CF].mkv
+    #   Requiring two adjacent [tags] keeps it away from single-tag filenames.
+    [PSCustomObject]@{
+        Regex = [regex]::new('^.*?\[([^\]]+)\]\s*\[[^\]]+\]\s+(.+?[^-\s])\s+-\s+S(\d{2})\s?E(\d{2})(?:v\d+)?(?:\s|\.|$)',
+                    [System.Text.RegularExpressions.RegexOptions]::Compiled)
+        Type         = "Episode"
+        GroupSeries  = 2
+        GroupEpisode = $null   # season/episode split across groups 3+4; display only
+        DotSeparated = $false
+    },
+
+    # Pattern 15: [Prefix][Group][Res] Series - OVA N (numbered OVA, no second dash)
+    #   e.g. [RUBaDUB][1080p] Vampire Miyu - OVA 1 [BD x265 10bit Dual Audio AC3][1C98EE68].mkv
+    [PSCustomObject]@{
+        Regex = [regex]::new('^.*?\[([^\]]+)\]\s*\[[^\]]+\]\s+(.+?[^-\s])\s+-\s+OVA\s+(\d{1,3})(?:\s|\.|$)',
+                    [System.Text.RegularExpressions.RegexOptions]::Compiled)
+        Type         = "OVA"
+        GroupSeries  = 2
+        GroupEpisode = 3
+        DotSeparated = $false
+    },
+
+    # Pattern 16: [Group] Series [NN] (episode number in its own brackets)
+    #   e.g. [VCB-Commie-Funi] PERSONA5 the Animation [01][Ma10p_1080p][x265_flac_aac dual audio].mkv
+    [PSCustomObject]@{
+        Regex = [regex]::new('^\[([^\]]+)\]\s+(.+?[^-\s])\s+\[(\d{1,3})[^\]]*\]',
+                    [System.Text.RegularExpressions.RegexOptions]::Compiled)
+        Type         = "Episode"
+        GroupSeries  = 2
+        GroupEpisode = 3
+        DotSeparated = $false
+    },
+
     # Pattern 6: [Group] Movie/Special Name (no episode number, has parentheses)
     [PSCustomObject]@{
         Regex = [regex]::new('^\[([^\]]+)\]\s+(.+?)\s+\(',
@@ -149,6 +209,54 @@ $patterns = @(
         GroupSeries  = 1
         GroupEpisode = $null   # CHANGED: explicit null
         DotSeparated = $true   # CHANGED: dots are word separators here — must convert to spaces
+    },
+
+    # Pattern 17: <prefix>_[Group]Series_-_NN (junk prefix before the group tag)
+    #   e.g. Nippon Sangoku_[DB]Nippon Sangoku_-_01_(Dual Audio_10bit_BD1080p_x265).mkv
+    #   The '^.+?\[' forces a non-empty prefix so Pattern 12 handles the no-prefix form.
+    [PSCustomObject]@{
+        Regex = [regex]::new('^.+?\[([^\]]+)\](.+?[^-_\s])_?-_?(\d{1,3})(?:[_\s(]|$)',
+                    [System.Text.RegularExpressions.RegexOptions]::Compiled)
+        Type         = "Episode"
+        GroupSeries  = 2
+        GroupEpisode = 3
+        DotSeparated = $false
+    },
+
+    # Pattern 18: bare series with NCED/NCOP/OP/ED token (no group tag)
+    #   e.g. Alyu Sometimes Hides Her Feelings in Russian NCED 01 BD_1080p TrueHD.mkv
+    [PSCustomObject]@{
+        Regex = [regex]::new('^(.+?[^-\s.])\s+(?:NCED|NCOP|OP|ED)\s+(\d{1,3})(?:\s|\.|$)',
+                    [System.Text.RegularExpressions.RegexOptions]::Compiled)
+        Type         = "Episode"
+        GroupSeries  = 1
+        GroupEpisode = 2
+        DotSeparated = $false
+    },
+
+    # Pattern 19: bare "Series NN" (no group tag, no S01E01, number at end of name)
+    #   e.g. Alyu Sometimes Hides Her Feelings in Russian 01.mkv
+    #   Lowest priority in the table: series must not end in a dot, and the number
+    #   is 1-3 digits not followed by more digits (excludes 4-digit years).
+    [PSCustomObject]@{
+        Regex = [regex]::new('^(.+?[^-\s.])\s+(\d{1,3})(?!\d)(?:\s|\.|$)',
+                    [System.Text.RegularExpressions.RegexOptions]::Compiled)
+        Type         = "Episode"
+        GroupSeries  = 1
+        GroupEpisode = 2
+        DotSeparated = $false
+    },
+
+    # Pattern 20: [Prefix][Group][Res] Series - <text> (numberless special;
+    #   like Pattern 5 but for double-tagged names ending in brackets, not parentheses)
+    #   e.g. [RUBaDUB][1080p] Call of the Night - S02 Clean Closing [BD x265 10bit AC3][FA08FA2A].mkv
+    [PSCustomObject]@{
+        Regex = [regex]::new('^.*?\[([^\]]+)\]\s*\[[^\]]+\]\s+(.+?[^-\s])\s+-\s+(.+?)(?:\s*\[|$)',
+                    [System.Text.RegularExpressions.RegexOptions]::Compiled)
+        Type         = "Special"
+        GroupSeries  = 2
+        GroupEpisode = $null   # CHANGED: explicit null
+        DotSeparated = $false
     }
 )
 
